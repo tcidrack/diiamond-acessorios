@@ -5,7 +5,7 @@ import SugestoesBairro, { useBairrosSugeridos } from '../../components/Sugestoes
 import { api } from '../../lib/api.js'
 import { formatBRL, parseBRL } from '../../lib/format.js'
 import { FORMAS_PAGAMENTO, esgotado } from '../../lib/precos.js'
-import { ganhaEntregaGratis, linhasHorarioEntrega, minimoEntregaGratis } from '../../lib/entrega.js'
+import { ganhaEntregaGratis, linhasHorarioEntrega, linhasHorarioRetirada, minimoEntregaGratis } from '../../lib/entrega.js'
 import { itemDoProduto, useCarrinho } from '../../hooks/useCarrinho.jsx'
 import { useLoja } from '../../hooks/useLoja.jsx'
 
@@ -127,6 +127,7 @@ export default function Checkout() {
   const taxa = gratisPorValor ? 0 : taxaNormal
   const faltaGratis = minGratis > 0 && !gratisPorValor && !freteCombinar && taxaNormal > 0 ? minGratis - Math.max(0, subtotal - desconto) : 0
   const horarioEntrega = linhasHorarioEntrega(config)
+  const horarioRetirada = linhasHorarioRetirada(config)
   const total = Math.max(0, subtotal - desconto) + taxa
   const formasPagamento = Object.entries(FORMAS_PAGAMENTO).filter(([chave]) => chave !== 'cartao_online' || config?.infinitepay_handle)
 
@@ -315,10 +316,17 @@ export default function Checkout() {
                 )}
               </div>
             ) : (
-              <p className="mt-3 rounded-2xl bg-cream px-4 py-3 text-sm text-magenta/70">
-                {config?.endereco_retirada ? <>Retirada em: <strong>{config.endereco_retirada}</strong></> : 'A loja combina o local de retirada com você pelo WhatsApp.'}
-                {config?.horario && <span className="block text-xs text-magenta/50">{config.horario}</span>}
-              </p>
+              <div className="mt-3 space-y-3 rounded-2xl bg-cream px-4 py-3 text-sm text-magenta/70">
+                <p>
+                  {config?.endereco_retirada ? <>Retirada em: <strong>{config.endereco_retirada}</strong></> : 'A loja combina o local de retirada com você pelo WhatsApp.'}
+                </p>
+                {horarioRetirada.length > 0 ? (
+                  <div>
+                    <p className="font-semibold text-magenta">🕒 Horário de retirada</p>
+                    {horarioRetirada.map((l) => <p key={l}>{l}</p>)}
+                  </div>
+                ) : config?.horario && <p className="text-xs text-magenta/50">{config.horario}</p>}
+              </div>
             )}
           </Secao>
 
