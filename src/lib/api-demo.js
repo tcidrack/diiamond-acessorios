@@ -61,7 +61,7 @@ function seed() {
       pix_cidade: 'Brasilia', endereco_retirada: 'Combinar pelo WhatsApp', horario: 'Seg a sáb, 9h às 19h',
       banner_ativo: true, banner_texto: 'Frete grátis na retirada · Use o cupom BEMVINDA e ganhe 10% OFF',
       banners: ['Use o cupom BEMVINDA e ganhe 10% OFF', 'Entrega grátis a partir de R$ 30,00'],
-      horario_entrega: 'Segunda a sexta: 19h às 23h\nSábado e domingo: 9h às 23h', entrega_gratis_acima: 30,
+      horario_entrega: 'Segunda a sexta: 19h às 23h\nSábado e domingo: 9h às 23h', horario_retirada: 'Seg a sex: 10h às 18h\nSábado: 9h às 13h', entrega_gratis_acima: 30,
       aberta: true, pedido_minimo: 0, url_loja: '', infinitepay_handle: 'demo', mostrar_ultimas: true,
       entrega_modo: 'bairros', origem_cep: '', origem_lat: null, origem_lng: null,
       entrega_raio_km: 2, entrega_taxa_base: 3, entrega_valor_km: 1, entrega_max_km: 10, entrega_fator_rota: 1.3,

@@ -273,7 +273,8 @@ export default function ProdutoForm() {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
+      {/* minmax(0,1fr): a coluna não cresce além da tela (um nome longo ou "truncate" empurrava a página para fora) */}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
           {/* Fotos */}
           <section className="card p-5">
@@ -383,7 +384,7 @@ export default function ProdutoForm() {
             </div>
           </section>
 
-          <section className="card p-5">
+          <section className="card flex flex-col gap-3 p-5">
             <Toggle ativo={form.ativo} onChange={set('ativo')} rotulo="Mostrar na loja" />
             <Toggle ativo={form.destaque} onChange={set('destaque')} rotulo="Destaque (aparece primeiro)" />
           </section>
@@ -497,7 +498,7 @@ function CoresDoModelo({ form, setForm, produtoId, todos, setTodos, onErro }) {
       <Campo rotulo="Cor deste produto" ajuda="Ex.: Prata, Dourado, Pedra vermelha. Sem cor escolhida, a bolinha mostra a foto do produto.">
         <div className="flex items-center gap-2">
           <Bolinha produto={{ cor_hex: form.cor_hex }} className="h-10 w-10" />
-          <input list="cores-prontas" value={form.cor_nome} onChange={mudarNome} className="campo" placeholder="Nome da cor" />
+          <input list="cores-prontas" value={form.cor_nome} onChange={mudarNome} className="campo min-w-0 flex-1" placeholder="Nome da cor" />
           <datalist id="cores-prontas">{CORES_PRONTAS.map((c) => <option key={c.nome} value={c.nome} />)}</datalist>
         </div>
       </Campo>

@@ -3,7 +3,7 @@ import CrudLista from '../../components/admin/CrudLista.jsx'
 import { Campo, Erro, Titulo, useAviso } from '../../components/admin/UI.jsx'
 import { api } from '../../lib/api.js'
 import { formatBRL, numeroParaCampo, parseBRL } from '../../lib/format.js'
-import { PADRAO_ENTREGA, formatKm, mascaraCep, soDigitos, tabelaExemplo } from '../../lib/entrega.js'
+import { PADRAO_ENTREGA, formatKm, linhasHorario, mascaraCep, soDigitos, tabelaExemplo } from '../../lib/entrega.js'
 import SugestoesBairro, { useBairrosSugeridos } from '../../components/SugestoesBairro.jsx'
 import { buscarEndereco } from '../../lib/geoapify.js'
 import MapaPino from '../../components/admin/MapaPino.jsx'
@@ -28,6 +28,7 @@ export default function Entrega() {
     origem_cep: mascaraCep(c.origem_cep || ''),
     entrega_gratis_acima: Number(c.entrega_gratis_acima) > 0 ? numeroParaCampo(c.entrega_gratis_acima) : '',
     ...('horario_entrega' in c ? { horario_entrega: c.horario_entrega ?? '' } : {}),
+    ...('horario_retirada' in c ? { horario_retirada: c.horario_retirada ?? '' } : {}),
     ...Object.fromEntries(CAMPOS_NUM.map((k) => [k, numeroParaCampo(c[k] ?? PADRAO_ENTREGA[k])])),
     })
   }
@@ -107,11 +108,12 @@ export default function Entrega() {
   )
 }
 
-/** Vale para os dois modos: horário de entrega (aparece na loja) e entrega grátis a partir de um valor. */
+/** Vale para os dois modos: horários de entrega e de retirada (aparecem na loja) e entrega grátis a partir de um valor. */
 function HorarioEGratis({ cfg, setCfg, paraTela, setAviso }) {
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
   const temCampos = 'horario_entrega' in cfg
+  const temRetirada = 'horario_retirada' in cfg
 
   const salvar = async () => {
     setErro('')
@@ -120,12 +122,15 @@ function HorarioEGratis({ cfg, setCfg, paraTela, setAviso }) {
     setSalvando(true)
     try {
       paraTela(await api.salvarConfig({
-        horario_entrega: String(cfg.horario_entrega || '').split('\n').map((l) => l.trim()).filter(Boolean).join('\n'),
+        horario_entrega: linhasHorario(cfg.horario_entrega).join('\n'),
+        // sem a SQL 0017 a coluna não existe: não manda o campo, para o resto salvar
+        ...(temRetirada ? { horario_retirada: linhasHorario(cfg.horario_retirada).join('\n') } : {}),
         entrega_gratis_acima: gratis || null,
       }))
-      setAviso('Horário e entrega grátis salvos!')
+      setAviso('Horários e entrega grátis salvos!')
     } catch (e) {
-      setErro(/horario_entrega|entrega_gratis|column/i.test(e.message) ? 'Rode a SQL 0012_banners_horario_frete_gratis.sql no Supabase.' : e.message)
+      setErro(/horario_retirada/i.test(e.message) ? 'Rode a SQL 0017_horario_retirada.sql no Supabase.'
+        : /horario_entrega|entrega_gratis|column/i.test(e.message) ? 'Rode a SQL 0012_banners_horario_frete_gratis.sql no Supabase.' : e.message)
     } finally {
       setSalvando(false)
     }
@@ -133,15 +138,27 @@ function HorarioEGratis({ cfg, setCfg, paraTela, setAviso }) {
 
   return (
     <section className="card mb-4 grid gap-4 p-5 lg:grid-cols-2">
-      <Campo rotulo="Horário de entrega" ajuda="Uma linha para cada período. Aparece no checkout (quando a cliente escolhe Entrega) e no rodapé do site.">
-        <textarea
-          rows={3}
-          value={cfg.horario_entrega || ''}
-          onChange={(e) => setCfg((c) => ({ ...c, horario_entrega: e.target.value }))}
-          className="campo"
-          placeholder={'Segunda a sexta: 19h às 23h\nSábado e domingo: 9h às 23h'}
-        />
-      </Campo>
+      <div className="space-y-4">
+        <Campo rotulo="Horário de entrega" ajuda="Uma linha para cada período. Aparece no checkout (quando a cliente escolhe Entrega) e no rodapé do site.">
+          <textarea
+            rows={3}
+            value={cfg.horario_entrega || ''}
+            onChange={(e) => setCfg((c) => ({ ...c, horario_entrega: e.target.value }))}
+            className="campo"
+            placeholder={'Segunda a sexta: 19h às 23h\nSábado e domingo: 9h às 23h'}
+          />
+        </Campo>
+        <Campo rotulo="Horário de retirada" ajuda="Uma linha para cada período. Aparece no checkout (quando a cliente escolhe Retirada) e no rodapé. Vazio = usa o Horário de atendimento de Configurações.">
+          <textarea
+            rows={3}
+            value={cfg.horario_retirada || ''}
+            onChange={(e) => setCfg((c) => ({ ...c, horario_retirada: e.target.value }))}
+            className="campo"
+            placeholder={'Seg a sex: 10h às 18h\nSábado: 9h às 13h'}
+          />
+        </Campo>
+        {!temRetirada && <p className="text-xs text-ambar">Para usar o horário de retirada, rode a SQL 0017 no Supabase.</p>}
+      </div>
       <div className="space-y-3">
         <Campo rotulo="Entrega grátis a partir de (R$)" ajuda="Pedidos a partir desse valor (já com desconto de cupom) não pagam entrega. Vazio = desligado. Frete a combinar (muito longe) continua a combinar.">
           <input

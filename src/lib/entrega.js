@@ -66,8 +66,14 @@ export function ganhaEntregaGratis(base, cfg) {
   return min > 0 && base >= min
 }
 
-/** Linhas do horário de entrega (texto livre, uma por linha). */
-export const linhasHorarioEntrega = (cfg) => String(cfg?.horario_entrega || '').split('\n').map((l) => l.trim()).filter(Boolean)
+/** Linhas de um texto de horário (texto livre, uma por linha). */
+export const linhasHorario = (texto) => String(texto || '').split('\n').map((l) => l.trim()).filter(Boolean)
+
+/** Linhas do horário de entrega. */
+export const linhasHorarioEntrega = (cfg) => linhasHorario(cfg?.horario_entrega)
+
+/** Linhas do horário de retirada (vazio = a loja usa o "Horário de atendimento" geral). */
+export const linhasHorarioRetirada = (cfg) => linhasHorario(cfg?.horario_retirada)
 
 /** Linhas da tabela de exemplo do painel (1 km até o limite). */
 export function tabelaExemplo(cfg) {
