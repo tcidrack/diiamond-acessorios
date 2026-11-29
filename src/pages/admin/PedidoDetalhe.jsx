@@ -30,6 +30,8 @@ export default function PedidoDetalhe() {
   if (!pedido) return <p className="text-sm text-magenta/40">{erro || 'Carregando…'}</p>
 
   const linkCliente = `${window.location.origin}/pedido/${pedido.codigo}?t=${pedido.token}`
+  // venda fechada fora do site: não há cliente acompanhando pelo link nem o aviso automático
+  const manual = pedido.origem === 'manual'
 
   const mudarStatus = async (status) => {
     if (status === 'cancelado' && !confirm('Cancelar este pedido? As peças voltam para o estoque.')) return
@@ -59,6 +61,7 @@ export default function PedidoDetalhe() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="font-display text-3xl font-semibold text-magenta">{pedido.codigo}</h1>
         <span className={`rounded-full px-3 py-1 text-xs font-semibold ${STATUS_PEDIDO[pedido.status]?.cor}`}>{STATUS_PEDIDO[pedido.status]?.rotulo}</span>
+        {manual && <span className="rounded-full bg-ouro-palido px-3 py-1 text-xs font-semibold text-[#7a5f00] ring-1 ring-ouro/40">Venda manual</span>}
         <span className="text-sm text-magenta/50">{formatData(pedido.created_at)}</span>
       </div>
 
@@ -69,10 +72,12 @@ export default function PedidoDetalhe() {
             Marcar como: {STATUS_PEDIDO[s].rotulo}
           </button>
         ))}
-        <a href={linkWhatsApp(pedido.cliente_telefone, mensagemStatusCliente(pedido, linkCliente))} target="_blank" rel="noreferrer" className="btn bg-[#25d366] text-white">
-          <IconeWhatsApp /> Avisar cliente
-        </a>
-        <button type="button" onClick={() => window.print()} className="btn-claro"><IconeImpressora /> Imprimir para separar</button>
+        {!manual && (
+          <a href={linkWhatsApp(pedido.cliente_telefone, mensagemStatusCliente(pedido, linkCliente))} target="_blank" rel="noreferrer" className="btn bg-[#25d366] text-white">
+            <IconeWhatsApp /> Avisar cliente
+          </a>
+        )}
+        {!manual && <button type="button" onClick={() => window.print()} className="btn-claro"><IconeImpressora /> Imprimir para separar</button>}
         <select
           value=""
           onChange={(e) => e.target.value && mudarStatus(e.target.value)}
@@ -88,7 +93,7 @@ export default function PedidoDetalhe() {
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Itens: é isso que ela separa */}
         <section className="card p-5">
-          <h2 className="rotulo">Separar</h2>
+          <h2 className="rotulo">{manual ? 'Peças vendidas' : 'Separar'}</h2>
           <ul className="divide-y divide-blush">
             {pedido.itens.map((i) => (
               <li key={i.id} className="flex items-center gap-3 py-2.5">
@@ -111,7 +116,12 @@ export default function PedidoDetalhe() {
           <section className="card space-y-1.5 p-5 text-sm">
             <h2 className="rotulo">Cliente</h2>
             <p className="text-base font-semibold">{pedido.cliente_nome}</p>
-            <a href={linkWhatsApp(pedido.cliente_telefone)} target="_blank" rel="noreferrer" className="block text-magenta underline">{formatTelefone(pedido.cliente_telefone)}</a>
+            {pedido.cliente_telefone && (
+              <a href={linkWhatsApp(pedido.cliente_telefone)} target="_blank" rel="noreferrer" className="block text-magenta underline">{formatTelefone(pedido.cliente_telefone)}</a>
+            )}
+            {manual ? (
+              <p className="pt-2 text-magenta/60">Venda feita fora da loja (WhatsApp ou balcão).</p>
+            ) : (
             <p className="pt-2">
               <strong>{pedido.tipo_entrega === 'entrega' ? 'Entregar em:' : 'Vai retirar na loja'}</strong>
               {pedido.tipo_entrega === 'entrega' && (
@@ -126,6 +136,7 @@ export default function PedidoDetalhe() {
                 </>
               )}
             </p>
+            )}
             <p>
               <strong>Pagamento:</strong> {FORMAS_PAGAMENTO[pedido.forma_pagamento]?.rotulo}
               {pedido.troco_para ? <> · <strong>levar troco para {formatBRL(pedido.troco_para)}</strong> ({formatBRL(pedido.troco_para - pedido.total)} de troco)</> : ''}
@@ -133,7 +144,7 @@ export default function PedidoDetalhe() {
             {pedido.observacao && <p className="rounded-xl bg-ouro-palido px-3 py-2"><strong>Obs.:</strong> {pedido.observacao}</p>}
           </section>
 
-          {pedido.forma_pagamento === 'cartao_online' && (
+          {!manual && pedido.forma_pagamento === 'cartao_online' && (
             <section className="card p-5 text-sm print:hidden">
               <h2 className="rotulo">Cartão online (InfinitePay)</h2>
               {pedido.pago_em ? (
@@ -155,7 +166,7 @@ export default function PedidoDetalhe() {
             </section>
           )}
 
-          {pedido.forma_pagamento === 'pix' && (
+          {!manual && pedido.forma_pagamento === 'pix' && (
             <section className="card p-5 print:hidden">
               <h2 className="rotulo">Pagamento Pix</h2>
               {comprovante ? (
@@ -179,10 +190,12 @@ export default function PedidoDetalhe() {
             </section>
           )}
 
-          <section className="card p-5 text-sm print:hidden">
-            <h2 className="rotulo">Link de acompanhamento do cliente</h2>
-            <input readOnly value={linkCliente} onFocus={(e) => e.target.select()} className="campo text-xs" />
-          </section>
+          {!manual && (
+            <section className="card p-5 text-sm print:hidden">
+              <h2 className="rotulo">Link de acompanhamento do cliente</h2>
+              <input readOnly value={linkCliente} onFocus={(e) => e.target.select()} className="campo text-xs" />
+            </section>
+          )}
         </div>
       </div>
     </div>
