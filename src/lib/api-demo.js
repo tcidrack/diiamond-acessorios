@@ -510,6 +510,44 @@ export const apiDemo = {
     return copia(montarPedido(db, pd))
   },
 
+  /** Mesma regra da função registrar_venda_manual (0018): valor é o total cobrado; estoque baixa. */
+  async registrarVendaManual(p) {
+    await espera()
+    const db = carregar()
+    const prod = db.produtos.find((x) => x.id === Number(p.produto_id))
+    if (!prod) throw new Error('Produto não encontrado.')
+    const qtd = Number(p.quantidade) || 1
+    const valor = Math.round(Number(p.valor) * 100) / 100
+    if (!(qtd >= 1 && qtd <= 50)) throw new Error('Quantidade inválida.')
+    if (!(valor > 0)) throw new Error('Informe o valor da venda.')
+    if (prod.estoque !== null && prod.estoque < qtd) throw new Error(`Estoque insuficiente de "${prod.nome}" (restam ${prod.estoque}).`)
+    const desconto = Math.max(Math.round((precoFinal(prod) * qtd - valor) * 100) / 100, 0)
+    const img = db.produto_imagens.filter((i) => i.produto_id === prod.id).sort((a, b) => a.ordem - b.ordem)[0]
+
+    const id = proximoId(db)
+    const pedido = {
+      id, codigo: 'DM' + proximoId(db, 'pedido'), token: crypto.randomUUID(),
+      cliente_nome: String(p.cliente_nome || '').trim().slice(0, 80) || 'Venda avulsa',
+      cliente_telefone: String(p.cliente_telefone || '').replace(/\D/g, ''),
+      tipo_entrega: 'retirada', bairro_id: null, bairro_nome: null, cep: null, distancia_km: null,
+      entrega_a_combinar: false, entrega_aproximada: false, endereco: null, complemento: '', referencia: '',
+      observacao: String(p.observacao || '').trim().slice(0, 500), forma_pagamento: p.forma_pagamento || 'pix',
+      troco_para: null, subtotal: Math.round((valor + desconto) * 100) / 100, desconto, taxa_entrega: 0,
+      total: valor, cupom_codigo: null, status: 'concluido', origem: 'manual',
+      comprovante_path: null, comprovante_enviado_em: null,
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    }
+    db.pedidos.push(pedido)
+    db.pedido_itens.push({
+      id: proximoId(db), pedido_id: id, produto_id: prod.id, nome: prod.nome, imagem_url: img?.url ?? null,
+      preco_unitario: Math.round((valor / qtd) * 100) / 100, quantidade: qtd, subtotal: valor,
+    })
+    if (prod.estoque !== null) prod.estoque -= qtd
+    gravar(db)
+    emitir('pedidos', 'INSERT', pedido)
+    return { codigo: pedido.codigo, total: valor, estoque: prod.estoque }
+  },
+
   async urlComprovante(path) {
     return path
   },

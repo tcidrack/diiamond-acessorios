@@ -225,6 +225,11 @@ export const apiSupabase = {
     return ok(await supabase.from('pedidos').update(campos).eq('id', id).select('*, itens:pedido_itens(*)').single())
   },
 
+  /** Venda fechada fora do site (WhatsApp, balcão). Retorna { codigo, total, estoque }. */
+  async registrarVendaManual(payload) {
+    return ok(await supabase.rpc('registrar_venda_manual', { p: payload }))
+  },
+
   async urlComprovante(path) {
     const data = ok(await supabase.storage.from('comprovantes').createSignedUrl(path, 60 * 10))
     return data.signedUrl

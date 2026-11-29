@@ -5,7 +5,7 @@ import { Campo, Erro, Toggle, useAviso } from '../../components/admin/UI.jsx'
 import { api } from '../../lib/api.js'
 import { arredondar90, formatBRL, numeroParaCampo, parseBRL, slugify } from '../../lib/format.js'
 import EditorFoto from '../../components/admin/EditorFoto.jsx'
-import { CORES_PRONTAS, fundoBolinha } from '../../lib/precos.js'
+import { CORES_PRONTAS, fundoBolinha, precoFinal } from '../../lib/precos.js'
 import { apagarRascunho, gravarRascunho, lerRascunho } from '../../lib/rascunho.js'
 
 const MATERIAIS = ['Folheado a ouro 18K', 'Prata 925', 'Aço inox', 'Aço inox dourado', 'Banhado a ródio', 'Bijuteria', 'Acetato']
@@ -245,6 +245,17 @@ export default function ProdutoForm() {
     }
   }
 
+  // venda registrada: o estoque novo vai para a tela e para a base, para o "Salvar" não voltar o número antigo
+  const aoVender = (r) => {
+    if (r.estoque !== null && r.estoque !== undefined) {
+      const novo = String(r.estoque)
+      setForm((f) => ({ ...f, estoque: novo }))
+      setBase((b) => { try { return JSON.stringify({ ...JSON.parse(b), estoque: novo }) } catch { return b } })
+      setOriginal((o) => ({ ...o, estoque: r.estoque }))
+    }
+    setAviso(`Venda registrada (${r.codigo}). Já entrou no painel.`)
+  }
+
   const excluir = async () => {
     if (!confirm(`Excluir "${form.nome}" de vez? Se quiser só esconder da loja, desligue "Mostrar na loja".`)) return
     try {
@@ -388,6 +399,8 @@ export default function ProdutoForm() {
             <Toggle ativo={form.ativo} onChange={set('ativo')} rotulo="Mostrar na loja" />
             <Toggle ativo={form.destaque} onChange={set('destaque')} rotulo="Destaque (aparece primeiro)" />
           </section>
+
+          {!novo && original && <VendaManual produto={original} onVendida={aoVender} />}
 
           {!novo && (
             <button type="button" onClick={excluir} className="btn-perigo w-full">Excluir produto</button>
@@ -584,6 +597,112 @@ function CoresDoModelo({ form, setForm, produtoId, todos, setTodos, onErro }) {
           </div>
         )}
       </div>
+    </section>
+  )
+}
+
+const FORMAS_VENDA = [['pix', 'Pix'], ['dinheiro', 'Dinheiro'], ['cartao', 'Cartão na maquininha']]
+
+/**
+ * Venda fechada fora da loja (WhatsApp, balcão). Vira um pedido concluído: entra no
+ * dashboard do mês e do dia e baixa o estoque. O valor é editável, para o desconto combinado.
+ * Sem <form> próprio: esta tela já está dentro do formulário do produto.
+ */
+function VendaManual({ produto, onVendida }) {
+  const unitario = precoFinal(produto)
+  const [aberta, setAberta] = useState(false)
+  const [qtd, setQtd] = useState('1')
+  const [valor, setValor] = useState('')
+  const [forma, setForma] = useState('pix')
+  const [cliente, setCliente] = useState('')
+  const [telefone, setTelefone] = useState('')
+  const [observacao, setObservacao] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState('')
+
+  const quantidade = Math.max(1, parseInt(qtd, 10) || 1)
+  const total = parseBRL(valor)
+  const tabela = unitario * quantidade
+  const desconto = total !== null && total > 0 && total < tabela ? Math.round((tabela - total) * 100) / 100 : 0
+
+  const abrir = () => {
+    setErro('')
+    setValor(numeroParaCampo(unitario))
+    setAberta(true)
+  }
+
+  const mudarQtd = (v) => {
+    setQtd(v)
+    setValor(numeroParaCampo(unitario * (Math.max(1, parseInt(v, 10) || 1))))
+  }
+
+  const registrar = async () => {
+    setErro('')
+    if (!(total > 0)) return setErro('Informe o valor cobrado.')
+    setEnviando(true)
+    try {
+      const r = await api.registrarVendaManual({
+        produto_id: produto.id, quantidade, valor: total, forma_pagamento: forma,
+        cliente_nome: cliente, cliente_telefone: telefone, observacao,
+      })
+      onVendida(r)
+      setAberta(false)
+      setQtd('1'); setCliente(''); setTelefone(''); setObservacao('')
+    } catch (e) {
+      setErro(e.message)
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <section className="card space-y-3 p-5">
+      <div>
+        <h2 className="rotulo">Vendido por fora da loja</h2>
+        <p className="text-xs text-magenta/55">Fechou pelo WhatsApp ou na loja física? Registre aqui: a venda entra no dashboard do mês e do dia.</p>
+      </div>
+
+      {!aberta ? (
+        <button type="button" onClick={abrir} className="btn-claro w-full">Marcar como vendido</button>
+      ) : (
+        // Enter nos campos não pode salvar o produto (este bloco está dentro do formulário dele)
+        <div className="space-y-3" onKeyDown={(e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); registrar() } }}>
+          <div className="grid grid-cols-[minmax(0,1fr)_88px] gap-2">
+            <Campo rotulo="Valor cobrado (R$)">
+              <input inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} className="campo tnum font-semibold" placeholder="0,00" />
+            </Campo>
+            <Campo rotulo="Qtd.">
+              <input type="number" min="1" inputMode="numeric" value={qtd} onChange={(e) => mudarQtd(e.target.value)} className="campo tnum" />
+            </Campo>
+          </div>
+          <p className="text-xs text-magenta/55">
+            {desconto > 0
+              ? <>Desconto de <strong>{formatBRL(desconto)}</strong> sobre o preço atual de {formatBRL(tabela)}.</>
+              : <>Preço atual da loja: {formatBRL(tabela)}.</>}
+          </p>
+          <Campo rotulo="Forma de pagamento">
+            <select value={forma} onChange={(e) => setForma(e.target.value)} className="campo">
+              {FORMAS_VENDA.map(([k, r]) => <option key={k} value={k}>{r}</option>)}
+            </select>
+          </Campo>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Campo rotulo="Cliente (opcional)">
+              <input value={cliente} onChange={(e) => setCliente(e.target.value)} className="campo" />
+            </Campo>
+            <Campo rotulo="WhatsApp (opcional)">
+              <input inputMode="tel" value={telefone} onChange={(e) => setTelefone(e.target.value)} className="campo" placeholder="(61) 99999-9999" />
+            </Campo>
+          </div>
+          <Campo rotulo="Observação" ajuda="Ex.: desconto de R$ 20 combinado no WhatsApp">
+            <input value={observacao} onChange={(e) => setObservacao(e.target.value)} className="campo" />
+          </Campo>
+          <Erro>{erro}</Erro>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => setAberta(false)} className="btn-claro">Cancelar</button>
+            <button type="button" onClick={registrar} disabled={enviando} className="btn-primario flex-1">{enviando ? 'Registrando…' : 'Registrar venda'}</button>
+          </div>
+        </div>
+      )}
     </section>
   )
 }
