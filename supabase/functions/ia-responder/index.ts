@@ -1,4 +1,4 @@
-// Simulador do painel: a dona testa o bot sem mandar nada para o Instagram.
+// Simulador do painel: a dona testa o bot sem mandar nada para o Instagram/WhatsApp.
 import { corsHeaders, json } from '../_shared/cors.ts'
 import { clienteServico, exigirAdmin } from '../_shared/supabase.ts'
 import { decidirResposta, type MensagemConversa } from '../_shared/agente.ts'
@@ -7,7 +7,7 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (!(await exigirAdmin(req))) return json({ erro: 'Acesso negado.' }, 401)
 
-  const { mensagens } = await req.json().catch(() => ({ mensagens: [] }))
+  const { mensagens, canal } = await req.json().catch(() => ({ mensagens: [] }))
   if (!Array.isArray(mensagens) || !mensagens.length) return json({ erro: 'Envie ao menos uma mensagem.' }, 400)
 
   const historico: MensagemConversa[] = mensagens
@@ -19,5 +19,5 @@ Deno.serve(async (req) => {
       audio: m.audio?.data ? { data: String(m.audio.data), mimeType: String(m.audio.mimeType || 'audio/webm') } : null,
     }))
 
-  return json(await decidirResposta(clienteServico(), historico))
+  return json(await decidirResposta(clienteServico(), historico, canal === 'whatsapp' ? 'whatsapp' : 'instagram'))
 })
