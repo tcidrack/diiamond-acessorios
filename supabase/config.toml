@@ -7,3 +7,7 @@ verify_jwt = false
 # A InfinitePay chama o webhook sem token do Supabase: a segurança é conferir o pagamento no payment_check.
 [functions.infinitepay-webhook]
 verify_jwt = false
+
+# Quem chama é o próprio banco (gatilho da SQL 0019). Chamadas repetidas não reenviam o aviso.
+[functions.aviso-pedido]
+verify_jwt = false

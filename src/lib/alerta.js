@@ -43,6 +43,13 @@ export async function pedirPermissaoNotificacao() {
 
 export function notificar(titulo, corpo, url) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return
+  // com o service worker (painel instalado / celular) a notificação sai por ele
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    navigator.serviceWorker.ready
+      .then((reg) => reg.showNotification(titulo, { body: corpo, icon: '/logo-192.png', tag: url, data: { url } }))
+      .catch(() => {})
+    return
+  }
   try {
     const n = new Notification(titulo, { body: corpo, icon: '/logo-192.png', tag: url })
     n.onclick = () => {

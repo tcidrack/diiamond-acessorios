@@ -4,6 +4,7 @@
 import { clienteServico } from '../_shared/supabase.ts'
 import { assinaturaValida, enviarTexto, perfil } from '../_shared/instagram.ts'
 import { decidirResposta, type MensagemConversa } from '../_shared/agente.ts'
+import { dentroDoHorario } from '../_shared/meta.ts'
 
 const ESPERA_MS = 6000 // cliente costuma mandar 2-3 mensagens seguidas: espera e responde tudo junto
 
@@ -11,19 +12,13 @@ const TEXTO_AUDIO = '🎤 áudio' // trocado pela transcrição depois que a IA 
 
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-function dentroDoHorario(inicio: string | null, fim: string | null): boolean {
-  if (!inicio || !fim) return true
-  const agora = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/Sao_Paulo', hour12: false }).slice(0, 5)
-  const [i, f] = [inicio.slice(0, 5), fim.slice(0, 5)]
-  return i <= f ? agora >= i && agora < f : agora >= i || agora < f // aceita faixa que vira a meia-noite
-}
 
 async function conversaDe(db: ReturnType<typeof clienteServico>, igUserId: string) {
-  const { data: existente } = await db.from('ig_conversas').select('*').eq('ig_user_id', igUserId).maybeSingle()
+  const { data: existente } = await db.from('ig_conversas').select('*').eq('canal', 'instagram').eq('ig_user_id', igUserId).maybeSingle()
   if (existente) return existente
   const p = await perfil(igUserId)
   const { data } = await db.from('ig_conversas')
-    .upsert({ ig_user_id: igUserId, nome: p.name || null, username: p.username || null }, { onConflict: 'ig_user_id' })
+    .upsert({ canal: 'instagram', ig_user_id: igUserId, nome: p.name || null, username: p.username || null }, { onConflict: 'canal,ig_user_id' })
     .select().single()
   return data
 }
@@ -69,7 +64,7 @@ async function processarEvento(evento: any) {
     })
     .select('id').single()
   if (error || !inserida) return
-  await db.from('ig_conversas').update({ ultima_mensagem: texto, ultima_em: agora }).eq('id', conversa.id)
+  await db.from('ig_conversas').update({ ultima_mensagem: texto, ultima_em: agora, cliente_ultima_em: agora }).eq('id', conversa.id)
 
   const { data: ia } = await db.from('ia_config').select('*').eq('id', 1).single()
   if (!ia?.ativo || !dentroDoHorario(ia.horario_inicio, ia.horario_fim)) return
@@ -109,7 +104,7 @@ async function processarEvento(evento: any) {
     const audio = m.autor === 'cliente' && m.texto === TEXTO_AUDIO ? m.meta?.anexos?.find((a: any) => a.type === 'audio' && a.url) : null
     return { autor: m.autor, texto: m.texto, audio: audio ? { url: audio.url } : null }
   })
-  const decisao = await decidirResposta(db, conversaIA)
+  const decisao = await decidirResposta(db, conversaIA, 'instagram')
 
   // guarda o que a cliente falou no áudio: o painel mostra e as próximas respostas usam o texto
   if (decisao.transcricao) {

@@ -4,8 +4,8 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { encontrarRespostaPronta } from './respostas-prontas.js'
 
 /**
- * O "cérebro" do atendimento no Direct. Usado pelo webhook do Instagram e pelo
- * simulador do painel (ia-responder) — os dois respondem exatamente igual.
+ * O "cérebro" do atendimento no Direct do Instagram e no WhatsApp. Usado pelos webhooks e pelo
+ * simulador do painel (ia-responder) — todos respondem exatamente igual.
  *
  * Ordem: 1) resposta pronta por palavra-chave (sem IA)  2) Google Gemini  3) se falhar, passa para a dona.
  */
@@ -21,6 +21,8 @@ export interface MensagemConversa {
   texto: string
   audio?: AudioCliente | null // só para áudios ainda não transcritos
 }
+
+export type Canal = 'instagram' | 'whatsapp'
 
 export interface Decisao {
   acao: 'responder' | 'passar_para_dona'
@@ -73,7 +75,7 @@ async function montarContexto(db: SupabaseClient) {
 
 type Contexto = Awaited<ReturnType<typeof montarContexto>>
 
-function promptSistema({ loja, ia, respostas, exemplos, produtos, bairros }: Contexto): string {
+function promptSistema({ loja, ia, respostas, exemplos, produtos, bairros }: Contexto, canal: Canal): string {
   const site = (loja?.url_loja || '').replace(/\/$/, '')
   const catalogo = produtos.map((p: any) => {
     const promo = p.preco_promocional !== null && Number(p.preco_promocional) < Number(p.preco)
@@ -84,11 +86,27 @@ function promptSistema({ loja, ia, respostas, exemplos, produtos, bairros }: Con
     return `- ${p.nome} | ${p.categoria?.nome || 'sem categoria'} | ${p.material || ''} | ${preco} | ${estoque}${link}${desc}`
   }).join('\n')
 
-  const entrega = bairros.length
-    ? bairros.map((b: any) => `- ${b.nome}: ${Number(b.taxa) > 0 ? brl(b.taxa) : 'grátis'}`).join('\n')
-    : 'Sem entrega cadastrada no momento: só retirada.'
+  const num = (v: any) => Number(v) || 0
+  const kmTxt = (v: any) => `${String(num(v)).replace('.', ',')} km`
+  const entrega = loja?.entrega_modo === 'distancia'
+    ? [
+        'A taxa é calculada pela distância até a loja: no site, no fim do pedido, a cliente digita rua, número e bairro e já vê o valor.',
+        num(loja.entrega_gratis_km) > 0 ? `- Até ${kmTxt(loja.entrega_gratis_km)} da loja: entrega grátis.` : '',
+        `- Até ${kmTxt(loja.entrega_raio_km)}: ${brl(num(loja.entrega_taxa_base))}.`,
+        `- Acima disso: ${brl(num(loja.entrega_taxa_base))} + ${brl(num(loja.entrega_valor_km))} por km a mais.`,
+        `- Acima de ${kmTxt(loja.entrega_max_km)}: frete combinado com a dona.`,
+        'Não calcule a taxa exata de um endereço: peça para a cliente ver o valor no site (é automático).',
+      ].filter(Boolean).join('\n')
+    : bairros.length
+      ? bairros.map((b: any) => `- ${b.nome}: ${Number(b.taxa) > 0 ? brl(b.taxa) : 'grátis'}`).join('\n')
+      : 'Sem entrega cadastrada no momento: só retirada.'
+  const extrasEntrega = [
+    num(loja?.entrega_gratis_acima) > 0 ? `- Entrega grátis em pedidos a partir de ${brl(num(loja.entrega_gratis_acima))}.` : '',
+    loja?.horario_entrega ? `- Horário de entrega: ${String(loja.horario_entrega).replace(/\n/g, ' | ')}` : '',
+  ].filter(Boolean).join('\n')
+  const onde = canal === 'whatsapp' ? 'o WhatsApp' : 'o Direct do Instagram'
 
-  return `Você atende o Direct do Instagram da loja ${loja?.nome || 'Diiamond Acessórios'} (@${loja?.instagram || ''}), uma loja de semijoias e acessórios. Você fala em nome da loja${ia?.nome_atendente ? `, como "${ia.nome_atendente}"` : ''}. Quem lê é cliente pelo celular.
+  return `Você atende ${onde} da loja ${loja?.nome || 'Diiamond Acessórios'} (Instagram @${loja?.instagram || ''}), uma loja de semijoias e acessórios. Você fala em nome da loja${ia?.nome_atendente ? `, como "${ia.nome_atendente}"` : ''}. Quem lê é cliente pelo celular.
 
 # Jeito de escrever
 ${ia?.tom || 'Simpática, próxima e objetiva.'}
@@ -122,8 +140,8 @@ ${ia?.regras ? `# Regras da dona (siga sempre)\n${ia.regras}\n\n` : ''}# Informa
 - Pedido mínimo: ${Number(loja?.pedido_minimo) > 0 ? brl(loja.pedido_minimo) : 'não tem'}
 - Loja ${loja?.aberta === false ? 'FECHADA para pedidos no momento' : 'aberta para pedidos'}
 
-# Taxas de entrega por bairro
-${entrega}
+# Entrega
+${entrega}${extrasEntrega ? `\n${extrasEntrega}` : ''}
 
 # Respostas padrão ensinadas pela dona (use quando a pergunta for parecida, adaptando ao contexto)
 ${respostas.length ? respostas.map((r: any) => `Pergunta: ${r.pergunta}\nResposta: ${r.resposta}`).join('\n\n') : '(nenhuma ainda)'}
@@ -185,7 +203,7 @@ function mensagensNovas(historico: MensagemConversa[]): MensagemConversa[] {
   return novas
 }
 
-export async function decidirResposta(db: SupabaseClient, historico: MensagemConversa[]): Promise<Decisao> {
+export async function decidirResposta(db: SupabaseClient, historico: MensagemConversa[], canal: Canal = 'instagram'): Promise<Decisao> {
   const contexto = await montarContexto(db)
   const transferir = (motivo: string, origem: Decisao['origem'] = 'erro'): Decisao => ({
     acao: 'passar_para_dona',
@@ -224,7 +242,7 @@ export async function decidirResposta(db: SupabaseClient, historico: MensagemCon
       model: contexto.ia?.modelo || 'gemini-flash-latest',
       contents: conversa,
       config: {
-        systemInstruction: promptSistema(contexto),
+        systemInstruction: promptSistema(contexto, canal),
         responseMimeType: 'application/json',
         responseJsonSchema: SAIDA_SCHEMA,
         temperature: 0.6,

@@ -1,3 +1,5 @@
+import { assinaturaMetaValida } from './meta.ts'
+
 /**
  * Instagram Messaging (Graph API).
  * Padrão: "Instagram API com login do Instagram" -> https://graph.instagram.com
@@ -47,15 +49,6 @@ export async function listarConversas(limite = 25): Promise<{ id: string; messag
 }
 
 /** Confere a assinatura X-Hub-Signature-256 que a Meta manda no webhook. */
-export async function assinaturaValida(corpoBruto: string, cabecalho: string | null): Promise<boolean> {
-  const segredo = Deno.env.get('IG_APP_SECRET')
-  if (!segredo || !cabecalho?.startsWith('sha256=')) return false
-  const chave = await crypto.subtle.importKey('raw', new TextEncoder().encode(segredo), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const assinatura = await crypto.subtle.sign('HMAC', chave, new TextEncoder().encode(corpoBruto))
-  const esperado = Array.from(new Uint8Array(assinatura)).map((b) => b.toString(16).padStart(2, '0')).join('')
-  const recebido = cabecalho.slice(7)
-  if (recebido.length !== esperado.length) return false
-  let diferenca = 0
-  for (let i = 0; i < esperado.length; i++) diferenca |= esperado.charCodeAt(i) ^ recebido.charCodeAt(i)
-  return diferenca === 0
+export function assinaturaValida(corpoBruto: string, cabecalho: string | null): Promise<boolean> {
+  return assinaturaMetaValida(corpoBruto, cabecalho, Deno.env.get('IG_APP_SECRET'))
 }

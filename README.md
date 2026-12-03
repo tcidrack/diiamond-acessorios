@@ -46,7 +46,9 @@ Entre em `/admin` e, em **Configurações**, preencha WhatsApp, chave Pix (nome 
 
 Cada login pode trocar a própria senha em **Configurações → Senha de acesso**.
 
-Dica: no celular, abra o painel no navegador e use "Adicionar à tela inicial". Toque em **🔔 Ativar alertas** para ouvir o som a cada pedido novo (o painel precisa ficar aberto).
+Dica: no celular, abra o painel no navegador e use "Adicionar à tela inicial". Toque em **🔔 Ativar alertas** para ouvir o som a cada pedido novo.
+
+**Aviso de pedido com o site fechado** (notificação no celular + WhatsApp): guia em [`docs/aviso-pedido-setup.md`](docs/aviso-pedido-setup.md).
 
 ### 4. Cartão online (InfinitePay)
 O cliente pode pagar no crédito (até 12x) pelo site, no Checkout Integrado da InfinitePay. O Pix continua direto na sua conta, sem taxa.
