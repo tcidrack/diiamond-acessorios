@@ -11,16 +11,14 @@
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta property="og:image" content="/og-image.jpg" />
-    <link rel="manifest" id="manifesto" href="/manifest.webmanifest" />
     <script>
       // No painel, "Adicionar à Tela de Início" instala o painel (abre em /admin), não a loja.
-      if (location.pathname.indexOf('/admin') === 0) {
-        document.getElementById('manifesto').href = '/manifest-admin.webmanifest'
-        var t = document.createElement('meta')
-        t.name = 'apple-mobile-web-app-title'
-        t.content = 'Painel Diiamond'
-        document.head.appendChild(t)
-      }
+      // O manifest é escrito aqui (e não fixo no HTML) para o Safari não pegar o da loja adiantado.
+      (function () {
+        var painel = location.pathname.indexOf('/admin') === 0
+        document.write('<link rel="manifest" href="' + (painel ? '/manifest-admin.webmanifest' : '/manifest.webmanifest') + '" />')
+        if (painel) document.write('<meta name="apple-mobile-web-app-title" content="Painel Diiamond" />')
+      })()
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
