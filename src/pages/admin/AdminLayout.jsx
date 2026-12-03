@@ -69,7 +69,12 @@ export default function AdminLayout() {
     link?.setAttribute('href', '/manifest-admin.webmanifest')
     registrarSW().then(() => pushAtivo()).then(setPushOk).catch(() => setPushOk(false))
     if (pushSuportado()) carregarChave().catch(() => {})
-    return () => { if (link && antes) link.setAttribute('href', antes) }
+    // o navegador só deixa tocar som depois de um toque na página: o primeiro toque em qualquer lugar já libera
+    document.addEventListener('pointerdown', destravarSom, { once: true })
+    return () => {
+      document.removeEventListener('pointerdown', destravarSom)
+      if (link && antes) link.setAttribute('href', antes)
+    }
   }, [admin])
 
   useEffect(() => {
@@ -126,7 +131,9 @@ export default function AdminLayout() {
   }
 
   const iphoneSemInstalar = !MODO_DEMO && precisaInstalar()
-  const mostrarAtivar = !iphoneSemInstalar && ((pushOk === false && pushSuportado()) || (!alertasAtivos && !somDestravado()))
+  // Com o push ativo neste aparelho a faixa some de vez (o som do "plim" destrava no primeiro toque).
+  // Sem push (navegador antigo), a faixa continua servindo para liberar o som.
+  const mostrarAtivar = !iphoneSemInstalar && (pushSuportado() && !MODO_DEMO ? pushOk === false : !alertasAtivos && !somDestravado())
 
   const contadores = { pendentes, conversasDona }
   const item = (m, mobile = false) => (
