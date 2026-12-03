@@ -66,7 +66,7 @@ export default function AdminLayout() {
     if (!admin || MODO_DEMO) return
     const link = document.querySelector('link[rel="manifest"]')
     const antes = link?.getAttribute('href')
-    link?.setAttribute('href', '/manifest-admin.webmanifest')
+    link?.setAttribute('href', '/manifest-admin.webmanifest?v=2')
     registrarSW().then(() => pushAtivo()).then(setPushOk).catch(() => setPushOk(false))
     if (pushSuportado()) carregarChave().catch(() => {})
     // o navegador só deixa tocar som depois de um toque na página: o primeiro toque em qualquer lugar já libera
