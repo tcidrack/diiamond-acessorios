@@ -10,6 +10,7 @@ import { api } from '../../lib/api.js'
 import { MODO_DEMO } from '../../lib/supabase.js'
 import { formatBRL } from '../../lib/format.js'
 import { destravarSom, notificar, pedirPermissaoNotificacao, somDestravado, tocarPlim } from '../../lib/alerta.js'
+import { ativarPush, carregarChave, precisaInstalar, pushAtivo, pushSuportado, registrarSW } from '../../lib/push.js'
 
 const PainelContext = createContext({ pendentes: 0, conversasDona: 0, versaoPedidos: 0 })
 export const usePainel = () => useContext(PainelContext)
@@ -42,6 +43,10 @@ export default function AdminLayout() {
   const [conversasDona, setConversasDona] = useState(0)
   const [versaoPedidos, setVersaoPedidos] = useState(0)
   const [alertasAtivos, setAlertasAtivos] = useState(false)
+  // notificação no celular: null = verificando, true = este aparelho recebe, false = ainda não
+  const [pushOk, setPushOk] = useState(MODO_DEMO ? true : null)
+  const [erroAlerta, setErroAlerta] = useState('')
+  const [ocultarInstalar, setOcultarInstalar] = useState(() => localStorage.getItem('ocultar-instalar') === '1')
   const [menuAberto, setMenuAberto] = useState(false)
 
   const contar = useCallback(async () => {
@@ -55,6 +60,17 @@ export default function AdminLayout() {
       }
     } catch { /* contador é só enfeite: não quebra o painel */ }
   }, [])
+
+  // instalar na tela de início abre direto no painel; o service worker recebe as notificações
+  useEffect(() => {
+    if (!admin || MODO_DEMO) return
+    const link = document.querySelector('link[rel="manifest"]')
+    const antes = link?.getAttribute('href')
+    link?.setAttribute('href', '/manifest-admin.webmanifest')
+    registrarSW().then(() => pushAtivo()).then(setPushOk).catch(() => setPushOk(false))
+    if (pushSuportado()) carregarChave().catch(() => {})
+    return () => { if (link && antes) link.setAttribute('href', antes) }
+  }, [admin])
 
   useEffect(() => {
     if (!admin) return
@@ -91,11 +107,26 @@ export default function AdminLayout() {
   if (!usuario || !admin) return <Navigate to="/admin/login" replace />
 
   const ativarAlertas = async () => {
+    setErroAlerta('')
     destravarSom()
-    await pedirPermissaoNotificacao()
+    const permissao = await pedirPermissaoNotificacao()
     tocarPlim()
     setAlertasAtivos(true)
+    if (MODO_DEMO || !pushSuportado()) return
+    if (permissao !== 'granted') {
+      setErroAlerta('As notificações estão bloqueadas. Libere nos ajustes do celular (Notificações → Painel Diiamond) e toque de novo.')
+      return
+    }
+    try {
+      await ativarPush()
+      setPushOk(true)
+    } catch (e) {
+      setErroAlerta(e.message)
+    }
   }
+
+  const iphoneSemInstalar = !MODO_DEMO && precisaInstalar()
+  const mostrarAtivar = !iphoneSemInstalar && ((pushOk === false && pushSuportado()) || (!alertasAtivos && !somDestravado()))
 
   const contadores = { pendentes, conversasDona }
   const item = (m, mobile = false) => (
@@ -162,10 +193,22 @@ export default function AdminLayout() {
               <button type="button" className="underline" onClick={async () => { if (confirm('Apagar tudo e voltar aos dados de exemplo?')) { await api.resetarDemo(); location.reload() } }}>Restaurar exemplo</button>
             </p>
           )}
-          {!alertasAtivos && !somDestravado() && (
+          {iphoneSemInstalar && !ocultarInstalar && (
+            <div className="bg-ouro-palido px-4 py-2.5 text-center text-xs text-[#7a5f00] print:hidden">
+              <p>
+                <b>Receba aviso de cada pedido no iPhone</b>, mesmo com o site fechado: no Safari, toque em{' '}
+                <b>Compartilhar</b> (quadrado com a seta ↑) → <b>Adicionar à Tela de Início</b>. Depois abra o painel pelo ícone e toque em <b>Ativar alertas</b>.
+              </p>
+              <button type="button" onClick={() => { localStorage.setItem('ocultar-instalar', '1'); setOcultarInstalar(true) }} className="mt-1 underline">Agora não</button>
+            </div>
+          )}
+          {mostrarAtivar && (
             <div className="flex flex-wrap items-center justify-center gap-2 bg-ouro-palido px-4 py-2 text-center text-xs text-[#7a5f00] print:hidden">
-              Toque para ouvir um alerta a cada pedido novo:
+              {pushOk === false && pushSuportado()
+                ? 'Receba uma notificação no celular a cada pedido novo, mesmo com o painel fechado:'
+                : 'Toque para ouvir um alerta a cada pedido novo:'}
               <button type="button" onClick={ativarAlertas} className="inline-flex items-center gap-1.5 rounded-full bg-ouro px-3 py-1 font-semibold text-white"><IconeSino /> Ativar alertas</button>
+              {erroAlerta && <p className="w-full text-vermelho">{erroAlerta}</p>}
             </div>
           )}
 
