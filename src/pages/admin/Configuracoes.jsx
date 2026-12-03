@@ -149,7 +149,7 @@ function AvisosPedido({ whatsappLoja }) {
     api.getIaConfig()
       .then((c) => {
         if (!('telefones_aviso' in c)) throw new Error('Para configurar os avisos de pedido, rode a SQL 0019_aviso_pedido.sql no Supabase.')
-        setIa({ ativo: c.avisar_pedido_ativo !== false, telefones: (c.telefones_aviso || []).join('\n'), template: c.wa_template_pedido || 'novo_pedido' })
+        setIa({ ativo: c.avisar_pedido_ativo !== false, telefones: (c.telefones_aviso || []).join('\n'), template: c.wa_template_pedido || 'novo_pedido', abrirWa: (c.telefones_aviso || []).length > 0 })
       })
       .catch((e) => setErro(e.message))
     api.contarAparelhosPush().then(setAparelhos).catch(() => {})
@@ -186,8 +186,12 @@ function AvisosPedido({ whatsappLoja }) {
       const r = await api.testarAvisoPedido()
       const partes = [
         r.push?.erro ? `Celular: ${r.push.erro}` : `Celular: ${r.push?.enviados || 0} de ${r.push?.aparelhos || 0} aparelho(s)`,
-        r.whatsapp?.erro ? `WhatsApp: ${r.whatsapp.erro}` : `WhatsApp: ${r.whatsapp?.enviados || 0} de ${r.whatsapp?.numeros || 0} número(s)`,
-        ...(r.push?.erros || []), ...(r.whatsapp?.erros || []),
+        ...(r.push?.aparelhos === 0 ? ['Nenhum aparelho ativado: abra o painel no celular e toque em "Ativar alertas".'] : []),
+        // WhatsApp é opcional: só mostra quando há número na lista
+        ...(lista.length
+          ? [r.whatsapp?.erro ? `WhatsApp: ${r.whatsapp.erro}` : `WhatsApp: ${r.whatsapp?.enviados || 0} de ${r.whatsapp?.numeros || 0} número(s)`]
+          : []),
+        ...(r.push?.erros || []), ...(lista.length ? r.whatsapp?.erros || [] : []),
       ]
       setResultado(partes.join('\n'))
     } catch (err) {
@@ -202,20 +206,28 @@ function AvisosPedido({ whatsappLoja }) {
       {aviso}
       <div>
         <h2 className="font-display text-lg font-semibold text-magenta">Aviso de pedido novo</h2>
-        <p className="mt-0.5 text-xs text-magenta/55">Chega mesmo com o site fechado: notificação no celular e mensagem no WhatsApp.</p>
+        <p className="mt-0.5 text-xs text-magenta/55">Chega mesmo com o site fechado, como notificação no celular.</p>
       </div>
       <Toggle ativo={ia.ativo} onChange={(v) => setIa((c) => ({ ...c, ativo: v }))} rotulo={ia.ativo ? 'Avisar a cada pedido novo' : 'Avisos desligados'} />
       <p className="rounded-xl bg-cream-deep px-3 py-2 text-xs text-magenta/70">
         <b>Notificação no celular:</b> {aparelhos === null ? '…' : aparelhos === 1 ? '1 aparelho ativado' : `${aparelhos} aparelhos ativados`}.
         {' '}Para ativar num aparelho, abra o painel nele e toque em "Ativar alertas" (no iPhone, antes instale: Safari → Compartilhar → Adicionar à Tela de Início).
       </p>
-      <Campo rotulo="WhatsApp para avisar (um por linha, com DDD)" ajuda="O número da própria loja não recebe: o WhatsApp não manda mensagem para ele mesmo.">
-        <textarea rows={3} value={ia.telefones} onChange={(e) => setIa((c) => ({ ...c, telefones: e.target.value }))} className="campo" placeholder="61999999999" />
-      </Campo>
-      {lista.some(ehDaLoja) && <p className="-mt-2 text-xs text-ambar">Um dos números é o da loja: ele será pulado. Use a notificação no celular para a loja.</p>}
-      <Campo rotulo="Nome do modelo no WhatsApp Manager" ajuda="Modelo de Utilidade em português (pt_BR) com {{1}} código, {{2}} cliente, {{3}} total, {{4}} entrega e pagamento, {{5}} link.">
-        <input value={ia.template} onChange={(e) => setIa((c) => ({ ...c, template: e.target.value }))} className="campo" placeholder="novo_pedido" />
-      </Campo>
+      <details open={ia.abrirWa || undefined}className="rounded-xl border border-blush px-3 py-2">
+        <summary className="cursor-pointer text-sm font-medium text-magenta">Avisar também por WhatsApp (opcional)</summary>
+        <div className="mt-3 space-y-4">
+          <p className="text-xs text-magenta/55">
+            Só funciona com o WhatsApp da loja ligado à API da Meta e um modelo de mensagem aprovado (veja docs/aviso-pedido-setup.md). Sem isso, deixe vazio.
+          </p>
+          <Campo rotulo="WhatsApp para avisar (um por linha, com DDD)" ajuda="O número da própria loja não recebe: o WhatsApp não manda mensagem para ele mesmo.">
+            <textarea rows={3} value={ia.telefones} onChange={(e) => setIa((c) => ({ ...c, telefones: e.target.value }))} className="campo" placeholder="61999999999" />
+          </Campo>
+          {lista.some(ehDaLoja) && <p className="-mt-2 text-xs text-ambar">Um dos números é o da loja: ele será pulado. Use a notificação no celular para a loja.</p>}
+          <Campo rotulo="Nome do modelo no WhatsApp Manager" ajuda="Modelo de Utilidade em português (pt_BR) com {{1}} código, {{2}} cliente, {{3}} total, {{4}} entrega e pagamento, {{5}} link.">
+            <input value={ia.template} onChange={(e) => setIa((c) => ({ ...c, template: e.target.value }))} className="campo" placeholder="novo_pedido" />
+          </Campo>
+        </div>
+      </details>
       <Erro>{erro}</Erro>
       {resultado && <p className="whitespace-pre-line rounded-xl bg-verde-bg px-3 py-2 text-xs text-verde">{resultado}</p>}
       <div className="flex flex-wrap gap-2">
