@@ -2,7 +2,9 @@
 
 A cada pedido feito no site, a dona recebe um aviso **mesmo com o site fechado**:
 - **Notificação no celular**, igual às do Instagram, em todo aparelho que tocou em "Ativar alertas". É grátis.
-- **Mensagem no WhatsApp** para os números da lista em *Configurações → Aviso de pedido novo*. Usa um modelo aprovado pela Meta, que cobra centavos por mensagem.
+- **Mensagem no WhatsApp** (opcional, desligada hoje) para os números de `ia_config.telefones_aviso`. Usa um modelo aprovado pela Meta, que cobra centavos por mensagem.
+
+O aviso já vem ligado. Para desligar, rode no SQL Editor: `update ia_config set avisar_pedido_ativo = false where id = 1;`.
 
 O número da própria loja não recebe a mensagem, porque o WhatsApp não manda mensagem para ele mesmo. Para a loja, o aviso é a notificação no celular. Cada pedido avisa uma vez só, e venda registrada à mão no painel não avisa.
 
@@ -24,7 +26,9 @@ Todo `git push` na `main` publica na Vercel. Espere o deploy terminar (vercel.co
 
 Nunca coloque a Private Key em arquivo do projeto. Se trocar as chaves, todo aparelho precisa tocar em "Ativar alertas" de novo.
 
-## 2. Modelo de mensagem no WhatsApp
+## 2. Modelo de mensagem no WhatsApp (opcional)
+Pule este passo se só quiser a notificação no celular. Para usar, o WhatsApp da loja precisa estar ligado à API da Meta (segredos `WA_TOKEN` e `WA_PHONE_ID`).
+
 1. Em business.facebook.com, vá em **WhatsApp Manager → Gerenciar modelos → Criar modelo**.
 2. Preencha:
    - **Categoria:** Utilidade
@@ -50,7 +54,12 @@ Nunca coloque a Private Key em arquivo do projeto. Se trocar as chaves, todo apa
    - {{5}} `https://diiamond-acessorios.vercel.app/admin/pedidos/1`
 5. Envie e aguarde a aprovação, que leva de minutos a algumas horas.
 
-Se usar outro nome no modelo, coloque esse nome em *Configurações → Nome do modelo*. A conta do WhatsApp precisa ter forma de pagamento cadastrada.
+6. Salve os números que vão receber (com DDD) e, se mudou, o nome do modelo, no SQL Editor:
+   ```sql
+   update ia_config set telefones_aviso = '{85999999999}', wa_template_pedido = 'novo_pedido' where id = 1;
+   ```
+
+A conta do WhatsApp precisa ter forma de pagamento cadastrada.
 
 ## 3. Banco de dados e função
 1. No Supabase, abra **SQL Editor → New query**, cole todo o `supabase/migrations/0019_aviso_pedido.sql` e clique em **Run**.
@@ -61,8 +70,9 @@ Se usar outro nome no modelo, coloque esse nome em *Configurações → Nome do 
 
 ## 4. Ativar no iPhone (iOS 16.4 ou mais novo)
 1. Se já existe um ícone antigo do site na tela de início, remova (segure o ícone → Remover App).
-2. No **Safari** (tem que ser o Safari), abra `diiamond-acessorios.vercel.app/admin` e faça login.
-3. Toque em **Compartilhar** (quadrado com seta ↑) → **Adicionar à Tela de Início** → **Adicionar**.
+2. No **Safari** (tem que ser o Safari), feche as abas do site e abra uma **aba nova** direto em `diiamond-acessorios.vercel.app/admin`.
+3. Toque em **Compartilhar** (quadrado com seta ↑) → **Adicionar à Tela de Início**. Confira se o nome é **Painel Diiamond** e se o endereço termina em **/admin** (o painel tem página própria, `admin.html`). Toque em **Adicionar**.
+   Se aparecer "Diiamond" com o endereço terminando em `/`, limpe o cache em Ajustes → Apps → Safari → Limpar Histórico e Dados de Sites e repita.
 4. Abra pelo **ícone novo** e faça login de novo, porque o app instalado não usa o login do Safari.
 5. Toque em **Ativar alertas** na faixa amarela e depois em **Permitir**.
 6. Em Ajustes → Notificações → **Painel Diiamond**, deixe ligados Permitir, Banners e Sons. Se usar algum Foco (Não Perturbe, Sono), libere o app.
@@ -70,14 +80,15 @@ Se usar outro nome no modelo, coloque esse nome em *Configurações → Nome do 
 No Android, basta abrir o painel no Chrome e tocar em **Ativar alertas**.
 
 ## 5. Testar
-1. Em *Configurações → Aviso de pedido novo*, coloque os números (com DDD, um por linha) e toque em **Salvar avisos**.
-2. Toque em **Enviar aviso de teste**. O esperado é *Celular: 1 de 1 aparelho(s)* e *WhatsApp: 1 de 1 número(s)*.
-3. Faça um pedido de teste no site com o celular bloqueado e depois cancele.
+1. Faça um pedido de teste no site com o celular bloqueado. A notificação deve chegar em todos os aparelhos ativados, e tocar nela abre o pedido.
+2. Cancele o pedido de teste no painel.
+
+Se não chegar, veja os logs da função em Supabase → Edge Functions → **aviso-pedido** → Logs. A tabela `push_inscricoes` mostra os aparelhos ativados.
 
 | Erro | O que fazer |
 |---|---|
 | `VAPID não configurado` | Refaça o passo 1 e publique a função de novo. |
-| `Celular: 0 de 0 aparelho(s)` | Nenhum aparelho ativou: refaça o passo 4. |
+| Nenhum aparelho em `push_inscricoes` | Nenhum aparelho ativou: refaça o passo 4. |
 | `template name does not exist` / `132001` | O modelo ainda não foi aprovado ou o nome está diferente. |
 | `WhatsApp não configurado` | Faltam os segredos `WA_TOKEN` / `WA_PHONE_ID`. |
 | `131030` (número não permitido) | O app da Meta está em modo de teste: adicione o número como destinatário de teste ou ative o app. |

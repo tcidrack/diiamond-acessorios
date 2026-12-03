@@ -604,12 +604,4 @@ export const apiDemo = {
   async salvarPushInscricao() {
     throw new Error('No modo demonstração as notificações no celular não funcionam.')
   },
-
-  async contarAparelhosPush() {
-    return 0
-  },
-
-  async testarAvisoPedido() {
-    throw new Error('No modo demonstração o aviso de pedido não é enviado.')
-  },
 }

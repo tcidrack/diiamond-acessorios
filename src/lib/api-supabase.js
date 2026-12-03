@@ -287,15 +287,4 @@ export const apiSupabase = {
   async salvarPushInscricao(inscricao) {
     ok(await supabase.from('push_inscricoes').upsert(inscricao, { onConflict: 'endpoint' }))
   },
-
-  async contarAparelhosPush() {
-    const { count, error } = await supabase.from('push_inscricoes').select('id', { count: 'exact', head: true })
-    if (error) throw new Error(traduzirErro(error))
-    return count || 0
-  },
-
-  /** Manda um aviso de teste: notificação nos aparelhos + WhatsApp nos números da lista. */
-  async testarAvisoPedido() {
-    return this.funcao('aviso-pedido', { acao: 'teste' })
-  },
 }
