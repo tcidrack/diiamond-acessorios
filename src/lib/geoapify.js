@@ -19,7 +19,9 @@ async function chamar(caminho, params) {
   const ctrl = new AbortController()
   const t = setTimeout(() => ctrl.abort(), 6000)
   try {
-    const q = new URLSearchParams({ ...params, format: 'json', apiKey: GEOAPIFY_KEY })
+    // parâmetro vazio (ex.: city='') não vai na consulta
+    const limpos = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v != null))
+    const q = new URLSearchParams({ ...limpos, format: 'json', apiKey: GEOAPIFY_KEY })
     const r = await fetch(`${BASE}/${caminho}?${q}`, { signal: ctrl.signal })
     return r.ok ? (await r.json()).results || [] : []
   } catch {
@@ -109,6 +111,8 @@ export async function buscarEndereco(texto, { cidade = '', uf = '', perto = null
   const { rua: ruaTexto, numero } = separarRuaNumero(texto)
   const rua = semPrefixo(ruaTexto)
   if (!rua) return null
+  // com raio em volta da loja, a cidade não vai: a cliente pode morar na cidade vizinha (ex.: Maracanaú)
+  if (perto?.lat != null) cidade = ''
   const raio = perto?.lat != null
     ? { filter: `circle:${perto.lng},${perto.lat},${Math.round(raioKm * 1000)}`, bias: `proximity:${perto.lng},${perto.lat}` }
     : { filter: 'countrycode:br' }
@@ -150,6 +154,7 @@ export async function buscarEndereco(texto, { cidade = '', uf = '', perto = null
 export async function buscarBairro(bairro, { cidade = '', uf = '', perto = null, raioKm = 8 } = {}) {
   const b0 = norm(bairro)
   if (!GEOAPIFY_KEY || b0.length < 3) return null
+  if (perto?.lat != null) cidade = '' // o raio já limita a área; cidade vizinha também vale
   const raio = perto?.lat != null ? { filter: `circle:${perto.lng},${perto.lat},${Math.round(raioKm * 1000)}`, bias: `proximity:${perto.lng},${perto.lat}` } : { filter: 'countrycode:br' }
   const lista = await chamar('search', { ...raio, limit: '10', text: [bairro, cidade, uf].filter(Boolean).join(', ') })
   const nomes = (x) => [x.suburb, x.district, x.quarter, x.neighbourhood, x.name].map(norm).filter(Boolean)
@@ -168,6 +173,7 @@ export async function bairrosDaRua(texto, { cidade = '', uf = '', perto = null, 
   const { rua: ruaTexto } = separarRuaNumero(texto)
   const rua = semPrefixo(ruaTexto)
   if (!GEOAPIFY_KEY || rua.length < 2) return []
+  if (perto?.lat != null) cidade = '' // o raio já limita a área; cidade vizinha também vale
   const raio = perto?.lat != null
     ? { filter: `circle:${perto.lng},${perto.lat},${Math.round(raioKm * 1000)}`, bias: `proximity:${perto.lng},${perto.lat}` }
     : { filter: 'countrycode:br' }
