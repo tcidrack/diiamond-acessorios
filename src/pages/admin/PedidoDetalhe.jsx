@@ -5,7 +5,7 @@ import { IconeImpressora, IconeVoltar, IconeWhatsApp } from '../../components/Ic
 import { Erro, useAviso } from '../../components/admin/UI.jsx'
 import { usePainel } from './AdminLayout.jsx'
 import { api } from '../../lib/api.js'
-import { formatBRL, formatData, formatTelefone, linkWhatsApp } from '../../lib/format.js'
+import { formatBRL, formatData, formatTelefone, linkMaps, linkWhatsApp } from '../../lib/format.js'
 import { mensagemStatusCliente } from '../../lib/mensagens.js'
 import { FORMAS_PAGAMENTO, STATUS_PEDIDO, proximosStatus } from '../../lib/precos.js'
 
@@ -128,6 +128,9 @@ export default function PedidoDetalhe() {
                 <>
                   {' '}{pedido.endereco}{pedido.complemento ? `, ${pedido.complemento}` : ''} — <strong>{pedido.bairro_nome}</strong>
                   {pedido.cep ? ` · CEP ${pedido.cep.replace(/^(\d{5})/, '$1-')}` : ''}{pedido.referencia ? ` (ref.: ${pedido.referencia})` : ''}
+                  {pedido.endereco && (
+                    <a href={linkMaps(pedido)} target="_blank" rel="noreferrer" className="mt-1 block font-semibold text-magenta underline print:hidden">Abrir no Google Maps</a>
+                  )}
                   {pedido.entrega_a_combinar && (
                     <span className="mt-1 block rounded-xl bg-ambar-bg px-3 py-2 text-ambar">
                       <strong>Frete a combinar</strong>{pedido.distancia_km != null ? ` (${formatKm(pedido.distancia_km)})` : ' (não foi possível medir a distância)'}: passe o valor da entrega por aplicativo para a cliente pelo WhatsApp.

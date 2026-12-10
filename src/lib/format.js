@@ -40,6 +40,13 @@ export function linkWhatsApp(numero, texto = '') {
   return `https://wa.me/${d}${texto ? `?text=${encodeURIComponent(texto)}` : ''}`
 }
 
+/** Busca do endereço de entrega no Google Maps (no celular abre o app). Complemento/referência ficam de fora: atrapalham a busca. */
+export function linkMaps(pedido) {
+  const cep = String(pedido?.cep || '').replace(/\D/g, '').replace(/^(\d{5})(\d{3})$/, '$1-$2')
+  const texto = [pedido?.endereco, pedido?.bairro_nome, cep, 'Brasil'].map((x) => String(x || '').trim()).filter(Boolean).join(', ')
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(texto)}`
+}
+
 export function slugify(texto) {
   return String(texto || '')
     .normalize('NFD').replace(/[̀-ͯ]/g, '')
